@@ -97,6 +97,8 @@ sudo apt update
 sudo apt install python3-tk python3-venv
 ```
 
+Linux desktop notifications use `notify-send`. If it is missing, install `libnotify-bin` on Ubuntu or Debian with `sudo apt install libnotify-bin`.
+
 On Windows and macOS, the [official Python 3.14 installers](https://www.python.org/downloads/) include Tcl/Tk. Verify Tkinter with `python -m tkinter` (or `python3 -m tkinter` on Linux and macOS) using the interpreter you plan to run the app with. A small demo window should open. See the [Tkinter documentation](https://docs.python.org/3/library/tkinter.html).
 
 ### Installation

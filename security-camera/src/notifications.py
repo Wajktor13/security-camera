@@ -1,5 +1,7 @@
 import logging
 import os
+import subprocess
+from platform import system
 from plyer import notification
 from PIL import Image
 from email.mime.multipart import MIMEMultipart
@@ -24,12 +26,27 @@ class NotificationSender:
         self.email_login_data_path = CONFIG_DIR / "notification_email_credentials.json"
 
     def send_system_notification(self, path_to_photo, title, message):
-        self.prepare_photo(path_to_photo)
+        if system() == "Linux":
+            command = ["notify-send", "--app-name=Security Camera"]
+            if os.path.isfile(path_to_photo):
+                command.extend(["--icon", path_to_photo])
+            command.extend(["--", title, message])
 
-        notification.notify(
-            title=title,
-            message=message,
-            app_icon=self.tmp_img_path + ".ico")
+            try:
+                subprocess.run(command, check=True, timeout=5, capture_output=True, text=True)
+            except FileNotFoundError:
+                self.__logger.warning("could not send system notification because notify-send is unavailable")
+                return
+            except subprocess.CalledProcessError as error:
+                self.__logger.warning("notify-send exited with status %d (%s)",
+                                      error.returncode, error.stderr.strip() or "no error message")
+                return
+            except (OSError, subprocess.TimeoutExpired) as error:
+                self.__logger.warning("could not send system notification (%s)", error)
+                return
+        else:
+            self.prepare_photo(path_to_photo)
+            notification.notify(title=title, message=message, app_icon=self.tmp_img_path + ".ico")
 
         self.__logger.info("sent system notification")
 

@@ -3,6 +3,8 @@ import time
 import logging
 import gdrive
 from threading import Event, Thread
+from pathlib import Path
+from app_paths import CONFIG_DIR, DATA_DIR
 from camera import Camera
 from notifications import NotificationSender
 from stats_data_manager import StatsDataManager
@@ -18,27 +20,6 @@ class Controller:
         # logging
         self.__logger = logging.getLogger("security_camera_logger")
 
-        # user's config
-        self.emergency_recording_length = None
-        self.standard_recording_length = None
-        self.emergency_buff_length = None
-        self.refresh_time = None
-        self.detection_sensitivity = None
-        self.max_detection_sensitivity = None
-        self.min_motion_rectangle_area = None
-        self.fps = None
-        self.camera_number = None
-        self.send_system_notifications = None
-        self.min_delay_between_system_notifications = None
-        self.send_email_notifications = None
-        self.min_delay_between_email_notifications = None
-        self.email_recipient = None
-        self.upload_to_gdrive = None
-        self.save_recordings_locally = None
-        self.gdrive_folder_id = None
-        self.disable_preview = None
-        self.recording_mode = None
-
         # other
         self.no_emergency_recording_frames = None
         self.no_standard_recording_frames = None
@@ -47,7 +28,7 @@ class Controller:
         self.surveillance_running = False
         self.notification_sender = NotificationSender()
         self.__stats_data_manager = None
-        self.controller_settings_manager = ControllerSettingsManager("../config/controller_settings.json")
+        self.controller_settings_manager = ControllerSettingsManager(CONFIG_DIR / "controller_settings.json")
         self.collect_stats = False
 
         # loading settings from json
@@ -82,7 +63,7 @@ class Controller:
         self.surveillance_running = True
         try:
             if self.collect_stats:
-                self.__stats_data_manager = StatsDataManager("../data/stats.sqlite")
+                self.__stats_data_manager = StatsDataManager(DATA_DIR / "stats.sqlite")
                 self.__stats_data_manager.insert_surveillance_log("ON")
 
             while not stop_requested.is_set():
@@ -190,7 +171,7 @@ class Controller:
 
                 if self.upload_to_gdrive and file_path is not None:
                     gdrive_upload_thread = Thread(target=gdrive.upload_to_cloud,
-                                                  args=[file_path, (file_path.split("/"))[-1], self.gdrive_folder_id])
+                                                  args=[file_path, Path(file_path).name, self.gdrive_folder_id])
 
                     gdrive_upload_thread.start()
                     self.__logger.info("gdrive thread started")

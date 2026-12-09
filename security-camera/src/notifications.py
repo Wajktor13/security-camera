@@ -7,6 +7,7 @@ from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
 from smtplib import SMTP_SSL
 from json import load
+from app_paths import CONFIG_DIR, TEMP_DIR
 
 
 class NotificationSender:
@@ -19,8 +20,8 @@ class NotificationSender:
         # logging
         self.__logger = logging.getLogger("security_camera_logger")
         
-        self.tmp_img_path = "../tmp/tmp"
-        self.email_login_data_path = "../config/notification_email_credentials.json"
+        self.tmp_img_path = str(TEMP_DIR / "tmp")
+        self.email_login_data_path = CONFIG_DIR / "notification_email_credentials.json"
 
     def send_system_notification(self, path_to_photo, title, message):
         self.prepare_photo(path_to_photo)

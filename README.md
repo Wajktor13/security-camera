@@ -87,23 +87,45 @@ The project came to life as a final assignment for a Python Course at the AGH Un
 ## Getting Started
 ### Prerequisites
 
-* Python 3 (preferably >= 3.10)
-* git
+* Python 3.10–3.14 with **Tkinter** and a graphical desktop session.
+* A webcam for live surveillance and Git if you plan to clone the repository.
+
+On Ubuntu or Debian, install Tkinter and virtual environment support for the system Python:
+
+```sh
+sudo apt update
+sudo apt install python3-tk python3-venv
+```
+
+On Windows and macOS, the [official Python 3.14 installers](https://www.python.org/downloads/) include Tcl/Tk. Verify Tkinter with `python -m tkinter` (or `python3 -m tkinter` on Linux and macOS) using the interpreter you plan to run the app with. A small demo window should open. See the [Tkinter documentation](https://docs.python.org/3/library/tkinter.html).
 
 ### Installation
 
-1. Clone the repo (or download the latest release)
-   ```sh
-      git clone https://github.com/Wajktor13/security-camera
-   ```
-2. Enter **_security-camera_** directory and install python libraries with pip
-   ```sh
-      pip install -r requirements.txt
-   ```
-3. Enter **_security-camera/src_** directory and run **_run.py_** with Python
-   ```sh
-      python run.py
-   ```
+Clone the repository and open its root directory, or open the extracted release folder that contains `requirements.txt`:
+
+```sh
+git clone https://github.com/Wajktor13/security-camera.git
+cd security-camera
+```
+
+On Linux or macOS:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python security-camera/src/run.py
+```
+
+On Windows (PowerShell):
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe security-camera/src/run.py
+```
+
+For later launches, run just the last command for your platform. The app creates its recording and log folders under `security-camera/` as needed, and uses built-in defaults if its settings file is missing or unreadable.
+
 ### API
 
 If you want to use email notifications and uploading to Google Drive, you need your own API keys.

@@ -2,13 +2,13 @@ import tkinter as tk
 import logging
 import re
 import subprocess
-import os
 import platform
 from tkinter import ttk, messagebox
 from controller import Controller
 from threading import Event, Thread
 from PIL import Image, ImageTk
 from camera import Camera
+from app_paths import ASSETS_DIR, RECORDINGS_DIR
 
 
 class SecurityCameraApp(tk.Tk):
@@ -40,16 +40,16 @@ class SecurityCameraApp(tk.Tk):
         self.title('Security Camera')
         self.option_add("*tearOff", False)
         self.grid_columnconfigure(0, minsize=420)
-        self.iconphoto(False, tk.PhotoImage(file="../assets/eye_icon.png"))
+        self.iconphoto(False, tk.PhotoImage(file=str(ASSETS_DIR / "eye_icon.png")))
 
         # images
-        self.surveillance_disabled_img = Image.open("../assets/surveillance_disabled.png")
-        self.preview_disabled_img = Image.open("../assets/preview_disabled.png")
+        self.surveillance_disabled_img = Image.open(ASSETS_DIR / "surveillance_disabled.png")
+        self.preview_disabled_img = Image.open(ASSETS_DIR / "preview_disabled.png")
 
         # theme
         self.__style = ttk.Style()
         self.__main_font = "TkDefaultFont 14"
-        self.tk.call("source", "../assets/tkinter_theme/forest-dark.tcl")
+        self.tk.call("source", str(ASSETS_DIR / "tkinter_theme" / "forest-dark.tcl"))
         self.__style.theme_use("forest-dark")
         self.option_add("*Font", self.__main_font)
         self.__style.configure("TButton", font=self.__main_font)
@@ -139,7 +139,7 @@ class SecurityCameraApp(tk.Tk):
         self.__settings_window = tk.Toplevel(self)
         self.__settings_window.title("Security Camera Settings")
         self.__settings_window.resizable(False, False)
-        self.__settings_window.iconphoto(False, tk.PhotoImage(file="../assets/settings.png"))
+        self.__settings_window.iconphoto(False, tk.PhotoImage(file=str(ASSETS_DIR / "settings.png")))
         self.__settings_window.protocol("WM_DELETE_WINDOW", on_settings_closing)
         self.__settings_window.geometry(f"1030x720+{self.winfo_x() + 50}+{self.winfo_y() + 50}")
 
@@ -441,7 +441,7 @@ class SecurityCameraApp(tk.Tk):
 
     @staticmethod
     def open_recordings_folder():
-        path = os.path.realpath("../recordings")
+        path = str(RECORDINGS_DIR)
 
         if platform.system() == 'Windows':
             subprocess.Popen(["explorer", path])

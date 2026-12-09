@@ -8,6 +8,11 @@ from platform import system
 from time import sleep
 from datetime import datetime
 
+if __package__:
+    from .app_paths import RECORDINGS_DIR
+else:
+    from app_paths import RECORDINGS_DIR
+
 
 class Camera:
     """
@@ -201,7 +206,7 @@ class Camera:
 
             self.standard_recording_started = True
             current_recording_time = time.strftime("%d-%m-%Y_%H-%M-%S", time.localtime(time.time()))
-            recording_file_path = f"../recordings/standard/{current_recording_time}.mkv"
+            recording_file_path = str(RECORDINGS_DIR / "standard" / f"{current_recording_time}.mkv")
             self.__standard_recording_output = cv2.VideoWriter(recording_file_path, self.__fourcc_codec,
                                                                self.standard_recording_fps, self.frame_dimensions)
 
@@ -227,7 +232,7 @@ class Camera:
 
             self.emergency_recording_started = True
             current_recording_time = time.strftime("%d-%m-%Y_%H-%M-%S", time.localtime(time.time()))
-            self.emergency_file_path = f"../recordings/emergency/{current_recording_time}.mkv"
+            self.emergency_file_path = str(RECORDINGS_DIR / "emergency" / f"{current_recording_time}.mkv")
             self.__emergency_recording_output = cv2.VideoWriter(self.emergency_file_path, self.__fourcc_codec,
                                                                 self.emergency_recording_fps, self.frame_dimensions)
 

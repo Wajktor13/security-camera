@@ -2,7 +2,7 @@ import cv2
 import time
 import logging
 import gdrive
-from threading import Thread
+from threading import Event, Thread
 from camera import Camera
 from notifications import NotificationSender
 from stats_data_manager import StatsDataManager
@@ -55,58 +55,82 @@ class Controller:
         self.update_parameters()
 
     def update_parameters(self):
-        if self.cam is not None:
-            self.cam.emergency_buff_size = self.emergency_buff_length * self.fps
-            self.cam.detection_sensitivity = self.detection_sensitivity
-            self.cam.max_detection_sensitivity = self.max_detection_sensitivity
-            self.cam.min_motion_contour_area = self.min_motion_rectangle_area
-            self.cam.standard_recording_fps = self.cam.emergency_recording_fps = self.fps
-            self.cam.camera_number = self.camera_number
+        cam = self.cam
+        if cam is not None:
+            cam.emergency_buff_size = self.emergency_buff_length * self.fps
+            cam.detection_sensitivity = self.detection_sensitivity
+            cam.max_detection_sensitivity = self.max_detection_sensitivity
+            cam.min_motion_contour_area = self.min_motion_rectangle_area
+            cam.standard_recording_fps = cam.emergency_recording_fps = self.fps
+            cam.camera_number = self.camera_number
 
         self.no_emergency_recording_frames = self.emergency_recording_length * self.fps
         self.no_standard_recording_frames = self.standard_recording_length * self.fps
         self.no_emergency_buff_frames = self.emergency_buff_length * self.fps
 
-    def start_surveillance(self):
+    def start_surveillance(self, stop_requested=None):
         """
         Opens the camera and starts surveillance.
         :return: None
         """
 
+        if stop_requested is None:
+            stop_requested = Event()
+        if stop_requested.is_set():
+            return
+
         self.surveillance_running = True
+        try:
+            if self.collect_stats:
+                self.__stats_data_manager = StatsDataManager("../data/stats.sqlite")
+                self.__stats_data_manager.insert_surveillance_log("ON")
+
+            while not stop_requested.is_set():
+                self.cam = Camera(emergency_buff_size=self.no_emergency_buff_frames,
+                                  detection_sensitivity=self.detection_sensitivity,
+                                  max_detection_sensitivity=self.max_detection_sensitivity,
+                                  min_motion_contour_area=self.min_motion_rectangle_area,
+                                  fps=self.fps,
+                                  camera_number=self.camera_number,
+                                  recording_mode=self.recording_mode)
+                if self.cam.validate_capture():
+                    self._monitor_camera(stop_requested)
+                    return
+
+                self.__logger.warning("failed to open input stream")
+                cam, self.cam = self.cam, None
+                cam.destroy()
+                stop_requested.wait(0.005)
+        finally:
+            self.surveillance_running = False
+            cam, self.cam = self.cam, None
+            try:
+                if cam is not None:
+                    cam.destroy()
+            finally:
+                stats, self.__stats_data_manager = self.__stats_data_manager, None
+                if stats is not None:
+                    try:
+                        stats.insert_surveillance_log("OFF")
+                    finally:
+                        stats.close_connection()
+
+    def _monitor_camera(self, stop_requested):
         emergency_recording_loaded_frames = 0
         standard_recording_loaded_frames = 0
         last_system_notification_time = None
         last_email_notification_time = None
 
-        if self.collect_stats:
-            self.__stats_data_manager = StatsDataManager("../data/stats.sqlite")
-            self.__stats_data_manager.insert_surveillance_log("ON")
-
-        while self.cam is None or not self.cam.validate_capture():
-            # opening input stream failed - try again
-
-            self.__logger.warning("failed to open input stream")
-
-            self.cam = Camera(emergency_buff_size=self.no_emergency_buff_frames,
-                              detection_sensitivity=self.detection_sensitivity,
-                              max_detection_sensitivity=self.max_detection_sensitivity,
-                              min_motion_contour_area=self.min_motion_rectangle_area,
-                              fps=self.fps,
-                              camera_number=self.camera_number,
-                              recording_mode=self.recording_mode)
-
-            time.sleep(0.005)
-
-        while self.surveillance_running and self.cam is not None:
+        while not stop_requested.is_set():
             self.cam.refresh_frame()
+            if stop_requested.is_set():
+                break
 
             '''standard recording'''
             # refresh frame and save it to standard recording
             if self.save_recordings_locally:
-                if self.surveillance_running:
-                    self.cam.write_standard_recording_frame()
-                    standard_recording_loaded_frames += 1
+                self.cam.write_standard_recording_frame()
+                standard_recording_loaded_frames += 1
 
                 # check if standard recording should end
                 if standard_recording_loaded_frames >= self.no_standard_recording_frames:
@@ -115,12 +139,12 @@ class Controller:
 
             '''emergency recording'''
             # check if emergency recording should start
-            if self.cam is not None and not self.cam.emergency_recording_started:
-                if self.cam.search_for_motion() and self.surveillance_running:
+            if not self.cam.emergency_recording_started:
+                if self.cam.search_for_motion() and not stop_requested.is_set():
                     self.__logger.info("motion detected")
 
                     if self.save_recordings_locally:
-                        self.cam.save_emergency_recording_frame(controller=self)
+                        self.cam.save_emergency_recording_frame()
 
                     if self.collect_stats:
                         self.__stats_data_manager.insert_motion_detection_data()
@@ -173,18 +197,9 @@ class Controller:
 
             # save frame to emergency recording
             elif self.save_recordings_locally:
-                self.cam.save_emergency_recording_frame(controller=self)
+                self.cam.save_emergency_recording_frame()
                 emergency_recording_loaded_frames += 1
 
             # delay
-            if cv2.waitKey(self.refresh_time) == ord("q"):
-                self.cam.destroy()
-                self.surveillance_running = False
-
-        self.cam = None
-
-        if self.collect_stats and self.__stats_data_manager is not None:
-            self.__stats_data_manager.insert_surveillance_log("OFF")
-            self.__stats_data_manager.close_connection()
-
-        self.__stats_data_manager = None
+            if cv2.waitKey(max(1, self.refresh_time or 0)) == ord("q"):
+                return

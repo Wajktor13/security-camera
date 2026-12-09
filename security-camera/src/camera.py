@@ -35,6 +35,7 @@ class Camera:
         # emergency recording vars
         self.emergency_recording_started = False
         self.__emergency_recording_output = None
+        self.__emergency_recording_thread = None
         self.__emergency_recording_buffered_frames = deque()
         self.emergency_recording_fps = fps
         self.emergency_file_path = None
@@ -214,7 +215,7 @@ class Camera:
             except cv2.error:
                 self.__logger.exception("failed to write frame to standard recording")
 
-    def save_emergency_recording_frame(self, controller):
+    def save_emergency_recording_frame(self):
         """
         Appends frame into emergency buffer and runs thread that writes buffered frames into emergency output video
         file. If output doesn't exist, creates a new one.
@@ -230,34 +231,35 @@ class Camera:
             self.__emergency_recording_output = cv2.VideoWriter(self.emergency_file_path, self.__fourcc_codec,
                                                                 self.emergency_recording_fps, self.frame_dimensions)
 
-            emergency_buff_write_thread = Thread(target=self.write_emergency_buffer, args=(controller,))
-            emergency_buff_write_thread.start()
+            self.__emergency_recording_thread = Thread(
+                target=self.write_emergency_buffer, args=(self.__emergency_recording_output,)
+            )
+            self.__emergency_recording_thread.start()
 
             self.__logger.info("emergency recording started")
 
         frame_to_save = np.copy(self.get_frame_with_mode(self.recording_mode))
         self.__emergency_recording_buffered_frames.append(frame_to_save)
 
-    def write_emergency_buffer(self, controller):
+    def write_emergency_buffer(self, output):
         """
         Writes buffered frames into emergency output file.
         :return: None
         """
 
-        if self.__emergency_recording_output is not None:
-            while (self.emergency_recording_started or len(self.__emergency_recording_buffered_frames) > 0) and \
-                    controller.surveillance_running:
-                if len(self.__emergency_recording_buffered_frames) > 0:
-                    frame_to_save = self.__emergency_recording_buffered_frames.popleft()
-                    if self.validate_frame(frame_to_save):
-                        try:
-                            self.__emergency_recording_output.write(frame_to_save)
-                        except cv2.error:
-                            self.__logger.exception("failed to write frame to emergency recording")
-                    else:
-                        self.__logger.warning("write_emergency_buffer() - failed to validate frames")
-
+        while self.emergency_recording_started or self.__emergency_recording_buffered_frames:
+            if not self.__emergency_recording_buffered_frames:
                 sleep(0.0001)
+                continue
+
+            frame_to_save = self.__emergency_recording_buffered_frames.popleft()
+            if self.validate_frame(frame_to_save):
+                try:
+                    output.write(frame_to_save)
+                except cv2.error:
+                    self.__logger.exception("failed to write frame to emergency recording")
+            else:
+                self.__logger.warning("write_emergency_buffer() - failed to validate frames")
 
     def stop_standard_recording(self):
         """
@@ -272,6 +274,8 @@ class Camera:
                 self.__logger.info("standard recording stopped")
             except cv2.error:
                 self.__logger.exception("failed to release standard recording output")
+            finally:
+                self.__standard_recording_output = None
 
     def stop_emergency_recording(self):
         """
@@ -280,15 +284,25 @@ class Camera:
         """
 
         self.emergency_recording_started = False
-        if self.__emergency_recording_output is not None:
-            try:
-                self.__emergency_recording_output.release()
-                self.__logger.info("emergency recording stopped")
-            except cv2.error:
-                self.__logger.exception("failed to release emergency recording output")
-                return None
+        if self.__emergency_recording_thread is not None:
+            self.__emergency_recording_thread.join()
+            self.__emergency_recording_thread = None
 
-        return self.emergency_file_path
+        output = self.__emergency_recording_output
+        file_path = self.emergency_file_path
+        self.__emergency_recording_output = None
+        self.emergency_file_path = None
+        if output is None:
+            return None
+
+        try:
+            output.release()
+            self.__logger.info("emergency recording stopped")
+        except cv2.error:
+            self.__logger.exception("failed to release emergency recording output")
+            return None
+
+        return file_path
 
     def save_frame_to_img(self, path):
         """

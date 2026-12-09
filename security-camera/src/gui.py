@@ -6,7 +6,7 @@ import os
 import platform
 from tkinter import ttk, messagebox
 from controller import Controller
-from threading import Thread
+from threading import Event, Thread
 from PIL import Image, ImageTk
 from camera import Camera
 
@@ -22,6 +22,7 @@ class SecurityCameraApp(tk.Tk):
         # cam and surveillance
         self.cam_controller = Controller()
         self.surveillance_thread = None
+        self.__surveillance_stop = Event()
         self.__no_cameras = Camera.get_number_of_camera_devices()
 
         ''' gui '''
@@ -334,19 +335,15 @@ class SecurityCameraApp(tk.Tk):
             # camera number dropdown
             camera_changed = int(self.cam_controller.camera_number) != int(camera_number_dropdown.get_value())
             self.cam_controller.camera_number = int(camera_number_dropdown.get_value())
-            if camera_changed and self.cam_controller.surveillance_running:
-                self.restart_surveillance_thread()
-                self.__logger.info("restarted surveillance after camera change")
 
             # camera mode dropdown
             recording_mode_changed = self.cam_controller.recording_mode != recording_mode_dropdown.get_value()
             self.cam_controller.recording_mode = recording_mode_dropdown.get_value()
-            if recording_mode_changed and self.cam_controller.surveillance_running:
-                self.restart_surveillance_thread()
-                self.__logger.info("restarted surveillance after recording mode change")
 
             # updating parameters
             self.cam_controller.update_parameters()
+            if (camera_changed or recording_mode_changed) and self.cam_controller.surveillance_running:
+                self.restart_surveillance_thread()
 
             # saving parameters to JSON
             self.cam_controller.controller_settings_manager.save_settings(self.cam_controller)
@@ -364,7 +361,7 @@ class SecurityCameraApp(tk.Tk):
     def toggle_surveillance(self):
         self.__toggle_surveillance_button.state(["disabled"])
 
-        if not self.cam_controller.surveillance_running:
+        if self.surveillance_thread is None or not self.surveillance_thread.is_alive():
             self.run_surveillance_thread()
             self.toggle_surveillance_button_antispam(self.__antispam_length)
 
@@ -381,16 +378,19 @@ class SecurityCameraApp(tk.Tk):
                 self.set_disabled_preview()
 
     def run_surveillance_thread(self):
-        self.surveillance_thread = Thread(target=self.cam_controller.start_surveillance)
-        self.__logger.info("surveillance thread started")
+        self.__surveillance_stop.clear()
+        self.surveillance_thread = Thread(
+            target=self.cam_controller.start_surveillance, args=(self.__surveillance_stop,)
+        )
         self.surveillance_thread.start()
+        self.__logger.info("surveillance thread started")
 
     def kill_surveillance_thread(self):
-        if self.cam_controller.cam is not None:
-            self.cam_controller.surveillance_running = False
-            self.cam_controller.cam.destroy()
-        # self.cam_controller.controller_settings_manager.save_settings(self.cam_controller)
-        self.__logger.info("surveillance thread stopped")
+        if self.surveillance_thread is not None:
+            self.__surveillance_stop.set()
+            self.surveillance_thread.join()
+            self.surveillance_thread = None
+            self.__logger.info("surveillance thread stopped")
 
     def restart_surveillance_thread(self):
         self.kill_surveillance_thread()
@@ -401,12 +401,13 @@ class SecurityCameraApp(tk.Tk):
         self.destroy()
 
     def update_window(self):
+        cam = self.cam_controller.cam
         if self.cam_controller.surveillance_running and self.cam_controller.disable_preview:
             self.set_preview_img(self.preview_disabled_img)
 
-        elif self.cam_controller.surveillance_running and self.cam_controller.cam is not None:
-            frame = self.cam_controller.cam.get_frame_with_mode(self.__preview_mode_dropdown.get_value())
-            rgb_frame = self.cam_controller.cam.convert_frame_to_rgb(frame)
+        elif self.cam_controller.surveillance_running and cam is not None:
+            frame = cam.get_frame_with_mode(self.__preview_mode_dropdown.get_value())
+            rgb_frame = cam.convert_frame_to_rgb(frame)
 
             if rgb_frame is not None:
                 img = Image.fromarray(rgb_frame).resize(size=(self.__img_width, self.__img_height))

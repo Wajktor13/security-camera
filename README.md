@@ -88,45 +88,40 @@ The project came to life as a final assignment for a Python Course at the AGH Un
 ### Prerequisites
 
 * Python 3.10–3.14 with **Tkinter** and a graphical desktop session.
+* [uv](https://docs.astral.sh/uv/getting-started/installation/) for managing the virtual environment and dependencies.
 * A webcam for live surveillance and Git if you plan to clone the repository.
 
-On Ubuntu or Debian, install Tkinter and virtual environment support for the system Python:
+On Ubuntu or Debian, install Tkinter for the system Python.
 
 ```sh
 sudo apt update
-sudo apt install python3-tk python3-venv
+sudo apt install python3-tk
 ```
 
 Linux desktop notifications use `notify-send`. If it is missing, install `libnotify-bin` on Ubuntu or Debian with `sudo apt install libnotify-bin`.
 
-On Windows and macOS, the [official Python 3.14 installers](https://www.python.org/downloads/) include Tcl/Tk. Verify Tkinter with `python -m tkinter` (or `python3 -m tkinter` on Linux and macOS) using the interpreter you plan to run the app with. A small demo window should open. See the [Tkinter documentation](https://docs.python.org/3/library/tkinter.html).
+On Windows and macOS, the [official Python 3.14 installers](https://www.python.org/downloads/) include Tcl/Tk.
 
 ### Installation
 
-Clone the repository and open its root directory, or open the extracted release folder that contains `requirements.txt`:
+Clone the repository and open its root directory, or open the extracted release folder that contains `pyproject.toml`.
 
 ```sh
 git clone https://github.com/Wajktor13/security-camera.git
 cd security-camera
 ```
 
-On Linux or macOS:
+From the project root, run the app on Linux, macOS, or Windows.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python security-camera/src/run.py
+uv run --locked python security-camera/src/run.py
 ```
 
-On Windows (PowerShell):
+Use the same command for later launches. uv creates `.venv` as needed and installs the dependencies from `uv.lock`. The app creates its recording and log folders under `security-camera/` as needed, and uses built-in defaults if its settings file is missing or unreadable.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe security-camera/src/run.py
-```
+To verify Tkinter, run `uv run --locked python -m tkinter`. A small demo window should open. On Ubuntu or Debian, if uv is using a different interpreter from the one provided by your distribution, use `uv run --locked --python /usr/bin/python3 python -m tkinter` and pass the same `--python` option when launching the app. See the [Tkinter documentation](https://docs.python.org/3/library/tkinter.html).
 
-For later launches, run just the last command for your platform. The app creates its recording and log folders under `security-camera/` as needed, and uses built-in defaults if its settings file is missing or unreadable.
+Run the existing test suite with `uv run --locked pytest security-camera/tests`. The camera tests require a webcam at index 0.
 
 ### API
 
